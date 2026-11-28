@@ -6,8 +6,11 @@ const exerciseOrder = new Map(
   EXERCISES.map((exercise, index) => [exercise.id, index]),
 );
 
-export function equipmentShortcuts(records) {
+// `today` keeps the running session from reordering the list: a set recorded
+// now updates its card but not its rank, so the next machine stays put.
+export function equipmentShortcuts(records, today = null) {
   const latest = new Map();
+  const earlier = new Map();
   for (const record of records) {
     if (
       record.kind !== "training" ||
@@ -22,6 +25,11 @@ export function equipmentShortcuts(records) {
     const current = latest.get(id);
     if (!current || compareRecordOrder(current, record) < 0)
       latest.set(id, record);
+    if (today && record.data.date < today) {
+      const previous = earlier.get(id);
+      if (!previous || compareRecordOrder(previous, record) < 0)
+        earlier.set(id, record);
+    }
   }
   return [...latest.entries()]
     .map(([id, record]) => {
@@ -35,19 +43,25 @@ export function equipmentShortcuts(records) {
         machine: record.data.machine,
         unit: record.data.unit,
         record,
+        // Ranked by the last session before today; null when first used today.
+        rank: today ? (earlier.get(id) ?? null) : record,
       };
     })
-    .sort(
-      (left, right) =>
-        right.record.data.date.localeCompare(left.record.data.date) ||
-        (right.record.data.time ?? "").localeCompare(
-          left.record.data.time ?? "",
-        ) ||
-        (right.record.createdAt ?? "").localeCompare(
-          left.record.createdAt ?? "",
-        ) ||
+    .sort((left, right) => {
+      if (Boolean(left.rank) !== Boolean(right.rank)) return left.rank ? -1 : 1;
+      const recency =
+        left.rank && right.rank
+          ? right.rank.data.date.localeCompare(left.rank.data.date) ||
+            (right.rank.data.time ?? "").localeCompare(
+              left.rank.data.time ?? "",
+            ) ||
+            (right.rank.createdAt ?? "").localeCompare(left.rank.createdAt ?? "")
+          : 0;
+      return (
+        recency ||
         exerciseOrder.get(left.record.data.exerciseId) -
           exerciseOrder.get(right.record.data.exerciseId) ||
-        left.machine.localeCompare(right.machine, "zh-Hant"),
-    );
+        left.machine.localeCompare(right.machine, "zh-Hant")
+      );
+    });
 }

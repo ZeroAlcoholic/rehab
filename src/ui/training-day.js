@@ -22,7 +22,7 @@ function bodyOverview(summary) {
   );
 }
 
-export function renderTrainingDay(container, records, { onEdit, conflicts = [] }) {
+export function renderTrainingDay(container, records, { onEdit, onAppendSet, conflicts = [] }) {
   const today = localDate();
   const conflictDates = conflicts.flatMap(conflict => conflict.versions
     .filter(version => version.kind === 'training' && version.data?.date)
@@ -94,7 +94,10 @@ export function renderTrainingDay(container, records, { onEdit, conflicts = [] }
         record.data.note ? el('details', {class:'day-note'}, el('summary', {}, '備註'), el('p', {}, displayRecordText(record.data.note))) : null,
         record.data.analysisExcludedReason ? el('p', {class:'flag'}, `不納入統計：${record.data.analysisExcludedReason}`) : null,
       ),
-      button('修改這筆紀錄', () => onEdit(record), {class:'secondary'}),
+      el('div', {class:'day-record-actions'},
+        onAppendSet ? button('＋追加一組', () => onAppendSet(record), {class:'primary'}) : null,
+        button('修改這筆紀錄', () => onEdit(record), {class:'secondary'}),
+      ),
     )));
     content.replaceChildren(...children);
   }

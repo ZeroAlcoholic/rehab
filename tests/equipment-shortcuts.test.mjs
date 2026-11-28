@@ -46,3 +46,43 @@ test("same-day equipment order is stable by exercise catalog then machine", () =
     ["press-a", "press-b", "row"],
   );
 });
+
+test("recording again today does not reorder the shortcut list", () => {
+  const history = [
+    record("pull", "2026-09-17", "assisted_pull_up", "輔助機"),
+    record("abduction", "2026-09-16", "hip_abduction", "外展機"),
+    record("press", "2026-09-15", "chest_press", "胸推 A"),
+  ];
+  const before = equipmentShortcuts(history, "2026-10-10").map((s) => s.id);
+  // The third card is used again during today's session.
+  const after = equipmentShortcuts(
+    [...history, record("press-today", "2026-10-10", "chest_press", "胸推 A")],
+    "2026-10-10",
+  ).map((s) => s.id);
+  assert.deepEqual(after, before);
+});
+
+test("equipment first used today ranks after equipment with earlier sessions", () => {
+  const result = equipmentShortcuts(
+    [
+      record("press", "2026-09-15", "chest_press", "胸推 A"),
+      record("row-today", "2026-10-10", "seated_row", "划船 A"),
+    ],
+    "2026-10-10",
+  );
+  assert.deepEqual(
+    result.map(({ record }) => record.recordId),
+    ["press", "row-today"],
+  );
+});
+
+test("the card still shows the most recent session even when ranking ignores today", () => {
+  const result = equipmentShortcuts(
+    [
+      record("press", "2026-09-15", "chest_press", "胸推 A"),
+      record("press-today", "2026-10-10", "chest_press", "胸推 A"),
+    ],
+    "2026-10-10",
+  );
+  assert.equal(result[0].record.recordId, "press-today");
+});

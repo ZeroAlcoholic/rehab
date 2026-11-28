@@ -1,4 +1,4 @@
-const VERSION = "rehab-shell-v34-record-presentation";
+const VERSION = "rehab-shell-v36-frictionless-entry";
 const scope = new URL(self.registration.scope).pathname;
 const cacheName = VERSION + ":" + scope;
 const files = [
@@ -32,6 +32,7 @@ const files = [
   "./src/domain/equipment-shortcuts.js",
   "./src/storage/state.js",
   "./src/storage/repository.js",
+  "./src/storage/draft.js",
   "./src/app/service.js",
   "./src/google/auth.js",
   "./src/google/config.js",
@@ -41,6 +42,8 @@ const files = [
   "./src/ui/dom.js",
   "./src/ui/shell-ready.js",
   "./src/ui/training.js",
+  "./src/ui/training-controls.js",
+  "./src/ui/rest-timer.js",
   "./src/ui/inbody.js",
   "./src/ui/history.js",
   "./src/ui/rehab-form.js",

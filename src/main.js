@@ -1,10 +1,16 @@
 import { openRepository } from "./storage/repository.js";
+import {
+  readTrainingDraft,
+  saveTrainingDraft,
+  clearTrainingDraft,
+} from "./storage/draft.js";
 import { createService } from "./app/service.js";
 import { createAuth } from "./google/auth.js";
 import { readDefaultClientId } from "./google/config.js";
 import { createSheets } from "./google/sheets.js";
 import { createSyncEngine } from "./sync/engine.js";
 import { analyze } from "./domain/analytics.js";
+import { EXERCISES } from "./domain/catalog.js";
 import { openTraining } from "./ui/training.js";
 import { renderTrainingDay } from "./ui/training-day.js";
 import { openInbody } from "./ui/inbody.js";
@@ -12,9 +18,10 @@ import { renderDashboard } from "./ui/dashboard.js";
 import { renderHistory } from "./ui/history.js";
 import { openSettings } from "./ui/settings.js";
 import { renderEquipmentShortcuts } from "./ui/equipment-shortcuts.js";
-import { localDate } from "./ui/dom.js";
+import { collectSuggestions } from "./ui/training-controls.js";
+import { el, button, localDate } from "./ui/dom.js";
 import { startFromEquipment } from "./domain/training-template.js";
-import {openSymptom,openRehabPlan} from './ui/rehab-form.js';
+import { openSymptom, openRehabPlan } from "./ui/rehab-form.js";
 
 const initialRange = new URL(location.href).searchParams.get("range");
 if (["30", "56", "0"].includes(initialRange))
@@ -23,12 +30,14 @@ const notice = document.querySelector("#notice"),
   status = document.querySelector("#sync-status"),
   syncButton = document.querySelector("#sync");
 // Native text zoom can wrap the sticky navigation; anchors need its actual height.
-const navigation = document.querySelector('.dashboard-nav');
-const updateScrollOffset = () => document.documentElement.style.setProperty(
-  '--section-scroll-offset', `${Math.ceil(navigation.getBoundingClientRect().height) + 12}px`,
-);
+const navigation = document.querySelector(".dashboard-nav");
+const updateScrollOffset = () =>
+  document.documentElement.style.setProperty(
+    "--section-scroll-offset",
+    `${Math.ceil(navigation.getBoundingClientRect().height) + 12}px`,
+  );
 new ResizeObserver(updateScrollOffset).observe(navigation);
-navigation.addEventListener('click', updateScrollOffset);
+navigation.addEventListener("click", updateScrollOffset);
 updateScrollOffset();
 function message(text, error = false) {
   notice.textContent = text;
@@ -57,13 +66,18 @@ try {
     status.textContent = busy
       ? "正在同步…"
       : pending
-        ? '已存手機 · 待同步'
+        ? "已存手機 · 待同步"
         : state.settings.sheetId
           ? `已同步紀錄${auth.isConnected() ? "" : " · Google 待連線"}`
           : "僅存手機 · 尚未設定雲端";
     if (!navigator.onLine) status.textContent += " · 離線";
+    showDraftBanner();
     showEquipment();
-    renderTrainingDay(document.querySelector('#training-day'), state.records, {onEdit: edit, conflicts: state.conflicts});
+    renderTrainingDay(document.querySelector("#training-day"), state.records, {
+      onEdit: edit,
+      onAppendSet: (record) => edit(record, { appendSet: true }),
+      conflicts: state.conflicts,
+    });
     const days = Number(document.querySelector("#range").value),
       to = localDate(),
       from = days
@@ -74,7 +88,13 @@ try {
     renderDashboard(
       document.querySelector("#dashboard"),
       analyze(state.records, { from, to, inbodyFrom: null }),
-      {onSymptom:()=>openSymptom({onSave:data=>save('rehab',data)}),onPlan:editPlan,onExercise:recordPlanned,onRepeat:repeat,onFindEquipment:findEquipment},
+      {
+        onSymptom: () => openSymptom({ onSave: (data) => save("rehab", data) }),
+        onPlan: editPlan,
+        onExercise: recordPlanned,
+        onRepeat: repeat,
+        onFindEquipment: findEquipment,
+      },
     );
     renderHistory(document.querySelector("#history"), {
       records: state.records,
@@ -121,15 +141,86 @@ try {
   }
   async function save(kind, data, options) {
     await service.save(kind, data, options);
-    if (kind === 'training') document.querySelector('#training-day').dataset.date = data.date;
+    if (kind === "training")
+      document.querySelector("#training-day").dataset.date = data.date;
     await changed("已存手機。");
     void autoSync();
   }
-  function edit(record) {
-    const open = record.kind === 'rehab' ? (record.data.type==='plan'?openRehabPlan:openSymptom) : record.kind === "training" ? openTraining : openInbody;
+  function trainingOptions(extra = {}) {
+    return {
+      suggestions: collectSuggestions(state?.records ?? []),
+      onDraftChange: (draft) => {
+        saveTrainingDraft(draft);
+        showDraftBanner();
+      },
+      onDraftDiscard: () => {
+        clearTrainingDraft();
+        showDraftBanner();
+      },
+      ...extra,
+    };
+  }
+  function showDraftBanner() {
+    const banner = document.querySelector("#draft-banner");
+    if (!banner) return;
+    const draft = readTrainingDraft();
+    if (!draft) {
+      banner.hidden = true;
+      banner.replaceChildren();
+      return;
+    }
+    const exerciseName =
+      EXERCISES.find((e) => e.id === draft.data.exerciseId)?.name ?? "訓練";
+    banner.hidden = false;
+    banner.replaceChildren(
+      el(
+        "span",
+        {},
+        `有未儲存的草稿：${exerciseName}${draft.data.machine ? ` · ${draft.data.machine}` : ""}`,
+      ),
+      el(
+        "div",
+        { class: "draft-banner-actions" },
+        button(
+          "繼續編輯",
+          () =>
+            openTraining(
+              trainingOptions({
+                data: draft.data,
+                reference: draft.reference,
+                quick: draft.quick,
+                repeating: draft.repeating,
+                isDraft: true,
+                onSave: (data) => save("training", data),
+              }),
+            ),
+          { class: "primary" },
+        ),
+        button(
+          "捨棄草稿",
+          () => {
+            clearTrainingDraft();
+            showDraftBanner();
+          },
+          { class: "quiet" },
+        ),
+      ),
+    );
+  }
+  function edit(record, extra = {}) {
+    const open =
+      record.kind === "rehab"
+        ? record.data.type === "plan"
+          ? openRehabPlan
+          : openSymptom
+        : record.kind === "training"
+          ? openTraining
+          : openInbody;
     open({
       data: record.data,
       editing: true,
+      suggestions: collectSuggestions(state?.records ?? []),
+      ...extra,
       onSave: (data) =>
         save(record.kind, data, {
           recordId: record.recordId,
@@ -138,25 +229,64 @@ try {
     });
   }
   function repeat(record) {
-    openTraining({data:startFromEquipment(record.data,localDate()),reference:record.data,repeating:true,quick:true,onSave:(data)=>save("training",data)});
+    openTraining(
+      trainingOptions({
+        data: startFromEquipment(record.data, localDate()),
+        reference: record.data,
+        repeating: true,
+        quick: true,
+        onSave: (data) => save("training", data),
+      }),
+    );
   }
   function showEquipment(regionId) {
-    renderEquipmentShortcuts(document.querySelector('#equipment-shortcuts'),state.records,{onSelect:repeat,regionId});
+    renderEquipmentShortcuts(
+      document.querySelector("#equipment-shortcuts"),
+      state.records,
+      { onSelect: repeat, regionId },
+    );
   }
   function findEquipment(regionId) {
     showEquipment(regionId);
-    const target = document.querySelector('#equipment-shortcuts select');
-    target?.focus({preventScroll:true});
-    document.querySelector('#entry').scrollIntoView({block:'start'});
+    const target = document.querySelector("#equipment-shortcuts select");
+    target?.focus({ preventScroll: true });
+    document.querySelector("#entry").scrollIntoView({ block: "start" });
   }
-  function editPlan(){
-    const plan=state.records.filter(r=>r.kind==='rehab'&&r.data.type==='plan').at(-1);
-    if(plan)edit(plan);else openRehabPlan({onSave:data=>save('rehab',data)});
+  function editPlan() {
+    const plan = state.records
+      .filter((r) => r.kind === "rehab" && r.data.type === "plan")
+      .at(-1);
+    if (plan) edit(plan);
+    else openRehabPlan({ onSave: (data) => save("rehab", data) });
   }
-  function recordPlanned(exerciseId){
-    const old=state.records.filter(r=>r.kind==='training'&&r.data.exerciseId===exerciseId&&!r.data.analysisExcludedReason).at(-1);
-    if(old){repeat(old);return;}
-    openTraining({data:{date:localDate(),exerciseId,machine:'',unit:'kg',sets:[{load:null,reps:null}],pain:'unknown',technique:'unknown',note:''},onSave:data=>save('training',data)});
+  function recordPlanned(exerciseId) {
+    const old = state.records
+      .filter(
+        (r) =>
+          r.kind === "training" &&
+          r.data.exerciseId === exerciseId &&
+          !r.data.analysisExcludedReason,
+      )
+      .at(-1);
+    if (old) {
+      repeat(old);
+      return;
+    }
+    openTraining(
+      trainingOptions({
+        data: {
+          date: localDate(),
+          exerciseId,
+          machine: "",
+          unit: "kg",
+          sets: [{ load: null, reps: null }],
+          pain: "unknown",
+          technique: "unknown",
+          note: "",
+        },
+        onSave: (data) => save("training", data),
+      }),
+    );
   }
   async function remove(record) {
     if (!confirm("刪除這筆紀錄？刪除狀態也會同步；歷史版本仍保留在備份。"))
@@ -187,12 +317,15 @@ try {
   document
     .querySelector("#record")
     .addEventListener("click", () =>
-      openTraining({ onSave: (data) => save("training", data) }),
+      openTraining(trainingOptions({ onSave: (data) => save("training", data) })),
     );
   document
     .querySelector("#inbody")
     .addEventListener("click", () =>
-      openInbody({ onSave: (data) => save("inbody", data) }),
+      openInbody({
+        suggestions: collectSuggestions(state?.records ?? []),
+        onSave: (data) => save("inbody", data),
+      }),
     );
   document
     .querySelector("#range")
@@ -245,17 +378,22 @@ try {
       onImport: async (text) => {
         await service.importBackup(text);
         await changed();
-        const result = {recordCount:state.records.length,conflictCount:state.conflicts.length,pendingCount:state.pending.length,bound:Boolean(state.settings.sheetId)};
+        const result = {
+          recordCount: state.records.length,
+          conflictCount: state.conflicts.length,
+          pendingCount: state.pending.length,
+          bound: Boolean(state.settings.sheetId),
+        };
         void autoSync();
         return result;
       },
       onViewRecords: () => {
-        const history = document.querySelector('#history');
-        const archive = history.querySelector('.history-archive');
+        const history = document.querySelector("#history");
+        const archive = history.querySelector(".history-archive");
         if (archive) archive.open = true;
         history.tabIndex = -1;
         history.focus();
-        history.scrollIntoView({block:'start'});
+        history.scrollIntoView({ block: "start" });
       },
     }),
   );

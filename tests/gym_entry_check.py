@@ -123,6 +123,17 @@ try:
         page.get_by_role('button',name='關閉',exact=True).click()
         page.locator('dialog[open]').wait_for(state='hidden')
         page.evaluate('scrollTo(0,0)')
+        # Recording during today's session must not reshuffle the cards or drop focus.
+        page.get_by_role('button', name='清除篩選', exact=True).click()
+        ids = 'ns=>ns.map(n=>n.dataset.shortcutId)'
+        order_before = page.locator('.equipment-shortcut:visible').evaluate_all(ids)
+        assert len(order_before) >= 3
+        page.locator('.equipment-shortcut:visible').nth(2).click()
+        page.get_by_role('button', name='空白次數同前次', exact=True).click()
+        page.get_by_role('button', name='儲存紀錄', exact=True).click()
+        page.locator('dialog[open]').wait_for(state='hidden')
+        assert page.locator('.equipment-shortcut:visible').evaluate_all(ids) == order_before
+        assert page.evaluate('document.activeElement.dataset.shortcutId') == order_before[2]
         assert 'null' not in page.locator('#equipment-shortcuts').inner_text()
         page.screenshot(path=str(ROOT/'artifacts/gym-home-mobile.png'))
         assert not errors, errors

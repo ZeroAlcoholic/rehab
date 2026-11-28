@@ -1,6 +1,7 @@
 import { el, field, select } from "./dom.js";
 import { displayRecordText, recordTextValue } from './record-text.js';
-export function qualityEditor(kind, data = {}) {
+import { createDatalist } from "./training-controls.js";
+export function qualityEditor(kind, data = {}, { postures = [] } = {}) {
   const excluded = el("input", {
     type: "checkbox",
     checked: !!data.analysisExcludedReason,
@@ -22,10 +23,12 @@ export function qualityEditor(kind, data = {}) {
     ],
     data.loadBasis ?? "",
   );
+  const postureListId = postures.length ? "posture-suggestions" : null;
   const posture = el("input", {
     type: "text",
     value: displayRecordText(data.posture ?? ""),
     maxlength: 2000,
+    list: postureListId,
     placeholder: "握法、座椅或動作條件",
   });
   const postureValue = () => recordTextValue(data.posture, posture.value.trim());
@@ -36,8 +39,10 @@ export function qualityEditor(kind, data = {}) {
     el("label", {}, excluded, "不納入統計"),
     field("排除原因", reason),
   );
-  if (kind === "training")
+  if (kind === "training") {
     element.append(field("負荷記錄方式", basis), field("姿勢條件", posture));
+    if (postureListId) element.append(createDatalist(postureListId, postures));
+  }
   return {
     element,
     context: () => ({loadBasis: basis.value, posture: postureValue()}),

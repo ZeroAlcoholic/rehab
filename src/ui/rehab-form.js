@@ -9,12 +9,34 @@ function checks(options, selected=[]) {
   const controls=options.map(([id,label])=>({id,input:el('input',{type:'checkbox',checked:selected.includes(id),'aria-label':label}),label}));
   return {element:el('div',{class:'rehab-checks'},controls.map(c=>el('label',{},c.input,c.label))),value:()=>controls.filter(c=>c.input.checked).map(c=>c.id)};
 }
+function scoreScale(input) {
+  const buttons = Array.from({ length: 11 }, (_, n) =>
+    button(String(n), () => {
+      input.value = input.value === String(n) ? '' : String(n);
+      sync();
+    }, {
+      class: 'secondary pain-score-btn',
+      'data-score': n,
+      'aria-pressed': 'false',
+      'aria-label': `疼痛分數 ${n} 分`,
+    }),
+  );
+  function sync() {
+    for (const btn of buttons) {
+      btn.setAttribute('aria-pressed', String(input.value !== '' && input.value === btn.dataset.score));
+    }
+  }
+  input.addEventListener('input', sync);
+  sync();
+  return el('div', { class: 'pain-score-scale', role: 'group', 'aria-label': '單點選擇疼痛分數 0 至 10' }, ...buttons);
+}
 export function openSymptom({data=null,editing=false,onSave}) {
   const d=data??{},view=modal(editing?'修改不適紀錄':'記錄不適'),form=el('form');
   const date=el('input',{type:'date',required:true,value:d.date??localDate()});
   const time=el('input',{type:'time',value:d.time??''});
   const location=checks(LOCATIONS,d.locations);
-  const score=numberInput(d.score,{max:10,step:1});
+  const score=numberInput(d.score,{max:10,step:1,inputmode:'numeric'});
+  const scale=scoreScale(score);
   const signals=Object.fromEntries(['radiation','numbness','weakness','deviation','nextDay'].map(k=>[k,yesNo(d[k])]));
   const direction=select([['unknown','未記錄'],['left','左'],['right','右']],d.direction??'unknown');
   const triggers=checks(TRIGGERS,d.triggers),qualities=checks(['酸','緊','抽痛','刺痛','電到／放射','卡住'].map(s=>[s,s]),d.qualities);
@@ -22,7 +44,8 @@ export function openSymptom({data=null,editing=false,onSave}) {
   const flags=RED_FLAGS.map(([id,label])=>({id,label,input:yesNo(d.redFlags?.[id])}));
   form.append(
     el('div',{class:'form-grid'},field('日期',date),field('時間（台灣時間，選填）',time)),
-    el('p',{},'不適位置'),location.element,field('疼痛分數（0–10，選填）',score),
+    el('p',{},'不適位置'),location.element,
+    field('疼痛分數（0–10，選填）',score),scale,
     el('div',{class:'form-grid'},field('往腿放射',signals.radiation),field('麻木',signals.numbness),field('無力',signals.weakness)),
     el('details',{},el('summary',{},'活動與隔日反應'),field('當天活動',textFields.activity),field('相關訓練',textFields.training),el('p',{},'型態'),qualities.element,el('p',{},'可能誘因'),triggers.element,field('身體歪斜',signals.deviation),field('偏向',direction),field('多久改善',textFields.recovery),field('隔天仍痛',signals.nextDay)),
     el('details',{},el('summary',{},'警訊確認'),flags.map(c=>field(c.label,c.input))),
