@@ -6,6 +6,8 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*args): pass
+# The page loads dozens of modules at once; the default backlog of 5 refuses some.
+http.server.ThreadingHTTPServer.request_queue_size = 128
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory=str(ROOT)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 try:
@@ -107,17 +109,20 @@ try:
             sets:[{load:45,reps:9}],pain:'unknown',technique:'unknown',note:''});
         }""")
         page.reload()
-        assert page.get_by_role('button',name='記錄 胸推，測試 A，重量 kg',exact=True).count()==1
-        page.get_by_role('button',name='記錄 胸推，測試 A，重量 lb',exact=True).click()
+        page.locator('#record:enabled').wait_for()
+        assert page.get_by_role('button',name='繼續記錄 胸推，測試 A，今天已記 2 組',exact=True).count()==1
+        page.get_by_role('button',name='繼續記錄 胸推，測試 A，今天已記 1 組',exact=True).click()
         assert page.locator('.training-identity svg[role=img]').count()==1
         assert page.locator('.training-machine').inner_text()=='測試 A'
         page.get_by_text('日期與器材設定',exact=True).click()
         page.get_by_role('combobox',name='動作',exact=True).select_option('leg_extension')
         assert page.locator('.training-identity svg').get_attribute('aria-label')=='腿伸展動作示意'
         page.get_by_role('combobox',name='動作',exact=True).select_option('chest_press')
-        assert '45 lb × 9' in page.locator('.set-reference').inner_text()
+        assert page.locator('.set-reference').count()==0
+        assert page.get_by_label('第 1 組重量').input_value()=='45'
+        assert page.get_by_label('第 1 組次數').input_value()=='9'
         page.get_by_role('button',name='關閉',exact=True).click()
-        page.get_by_role('button',name='記錄 輔助反握引體向上，測試輔助，輔助重量 lb',exact=True).click()
+        page.get_by_role('button',name='繼續記錄 輔助反握引體向上，測試輔助，今天已記 1 組',exact=True).click()
         assert '待核對' not in page.locator('dialog[open]').inner_text()
         assert page.locator('.training-machine').inner_text()=='測試輔助'
         page.get_by_text('日期與器材設定',exact=True).click()
@@ -126,8 +131,8 @@ try:
         assert page.get_by_label('姿勢待核對',exact=True).count()==0
         assert '待核對' not in page.locator('dialog[open]').inner_text()
         page.get_by_role('button',name='關閉',exact=True).click()
-        page.get_by_role('button',name='記錄 V-Squat 槓桿深蹲，測試掛片，掛片重量（不含起始阻力） lb',exact=True).click()
-        assert page.locator('.set-row .field').first.inner_text()=='掛片（lb）'
+        page.get_by_role('button',name='繼續記錄 V-Squat 槓桿深蹲，測試掛片，今天已記 1 組',exact=True).click()
+        assert page.locator('.set-columns .field').first.inner_text()=='掛片（lb）'
         assert page.locator('.training-context').get_by_text('掛片重量（不含起始阻力）',exact=True).is_visible()
         assert not page.get_by_label('負荷記錄方式',exact=True).is_visible()
         page.get_by_role('button',name='關閉',exact=True).click()

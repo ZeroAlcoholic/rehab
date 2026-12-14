@@ -24,6 +24,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
    source=old_sw if path=='/sw.js' else (ROOT/'src/domain/journal.js').read_text(encoding='utf-8').replace('["training", "inbody", "rehab"]','["training", "inbody"]')
    content=source.encode('utf-8');self.send_response(200);self.send_header('Content-Type','text/javascript');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(content)));self.end_headers();self.wfile.write(content)
   else:super().do_GET()
+# The page loads dozens of modules at once; the default backlog of 5 refuses some.
+http.server.ThreadingHTTPServer.request_queue_size = 128
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory=str(ROOT)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 try:

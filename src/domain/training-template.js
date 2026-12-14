@@ -1,3 +1,5 @@
+import { NUMBER_REVIEW_FIELDS } from "./progression.js";
+
 // A new workout can reuse a setup, never an old observation or provenance.
 export function repeatTraining(data, date) {
   const result = {
@@ -7,8 +9,13 @@ export function repeatTraining(data, date) {
   };
   for (const key of ["loadBasis", "posture"])
     if (data[key] !== undefined) result[key] = data[key];
-  // Copied uncertain loads/units remain uncertain until explicitly checked.
-  if (data.review) result.review = {...data.review};
+  // Copied uncertain loads/units/sets remain uncertain until explicitly
+  // checked. The machine and posture are seen again in this session, so their
+  // marks are not copied; copying them would keep every later record unchecked.
+  const review = Object.fromEntries(
+    Object.entries(data.review ?? {}).filter(([field]) => NUMBER_REVIEW_FIELDS.includes(field)),
+  );
+  if (Object.keys(review).length) result.review = review;
   return result;
 }
 

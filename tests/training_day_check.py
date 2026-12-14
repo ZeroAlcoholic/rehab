@@ -7,6 +7,10 @@ ROOT = Path(__file__).resolve().parents[1]
 class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args): pass
 
+# The page loads dozens of modules at once; the default backlog of 5 refuses some.
+
+http.server.ThreadingHTTPServer.request_queue_size = 128
+
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Handler, directory=str(ROOT)))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 try:
@@ -60,6 +64,7 @@ try:
         assert '今天練了哪些' in panel.inner_text()
         assert panel.locator('.day-record').count() == 1
         page.reload()
+        page.locator('#record:enabled').wait_for()
         assert panel.locator('.day-record').count() == 1
         page.get_by_text('查看部位對應明細',exact=True).click()
         assert '胸推' in panel.locator('.day-region-details').inner_text()

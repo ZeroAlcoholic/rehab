@@ -12,6 +12,8 @@ OUT.mkdir(exist_ok=True)
 class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
+# The page loads dozens of modules at once; the default backlog of 5 refuses some.
+http.server.ThreadingHTTPServer.request_queue_size = 128
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Handler, directory=str(ROOT)))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 url = f'http://127.0.0.1:{server.server_port}/'
@@ -26,6 +28,9 @@ try:
         page.goto(url)
         page.locator('#record').click()
         assert 'null' not in page.locator('dialog').inner_text()
+        # An earlier day, so the card below starts a new workout instead of continuing.
+        page.locator('.training-setup > summary').click()
+        page.get_by_label('日期',exact=True).fill('2026-01-05')
         page.get_by_label('機台／場地識別').fill('A 館胸推 02')
         page.get_by_label('第 1 組重量').fill('65')
         page.get_by_label('第 1 組次數').fill('12')

@@ -1,0 +1,111 @@
+/* Gym-floor entry: compact equipment cards, today's target and two-line sets. */
+
+/* Equipment cards: identity, last sets and today's target in about 130px. */
+.equipment-shortcut {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px 8px;
+  min-height: 0;
+  padding: 12px;
+}
+.equipment-shortcut .exercise-illustration { width: 52px; height: 52px; flex: 0 0 52px; padding: 3px; }
+.equipment-shortcut .equipment-identity { align-items: center; }
+.equipment-shortcut .equipment-identity > :last-child { padding-top: 0; }
+.equipment-shortcut .equipment-name { margin-top: 0; }
+.equipment-shortcut .equipment-action { align-self: center; }
+.equipment-last,
+.equipment-target { grid-column: 1 / -1; }
+.equipment-last { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.equipment-shortcut .equipment-sets { color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+.equipment-target { padding: 4px 10px; border-radius: 8px; background: var(--surface-soft); color: var(--accent); font-size: var(--text-small); font-weight: 650; }
+.equipment-target.load { background: var(--accent-soft); }
+.equipment-target.hold,
+.equipment-target.rest { background: var(--warning-bg); color: var(--warning); }
+.equipment-shortcut.done-today { box-shadow: inset 4px 0 0 var(--accent); }
+.equipment-shortcut.done-today .equipment-last small { color: var(--accent); font-weight: 700; }
+
+/* Today's target in the form. */
+.target-card[hidden] { display: none; }
+.target-card { display: grid; gap: 2px; margin: 0 0 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-soft); }
+.target-card[data-kind="load"] { border-color: var(--accent); background: var(--accent-soft); }
+.target-card[data-kind="hold"],
+.target-card[data-kind="rest"] { border-color: var(--warning-line); background: var(--warning-bg); }
+.target-eyebrow { color: var(--muted); font-size: .75rem; font-weight: 700; letter-spacing: .08em; }
+.target-title { font-size: 1.0625rem; line-height: 1.4; }
+.target-sets { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }
+.target-detail { margin: 0; color: var(--muted); font-size: var(--text-small); line-height: 1.5; }
+.target-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; }
+.range-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; color: var(--muted); font-size: .8125rem; }
+.range-select { width: auto; min-height: 40px; padding: 4px 8px; font-size: var(--text-small); }
+
+/* Shortcuts share one row; identity context reads as one line. */
+.training-quick-tools { gap: 6px; margin-bottom: 6px; }
+.training-quick-tools button { min-height: 40px; padding: 4px 10px; font-size: .8125rem; }
+.bulk-load-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+.training-identity .training-context span { display: inline; }
+.training-identity .training-context span + span::before { content: " · "; }
+.training-identity p { margin-top: 2px; }
+
+/* Set rows: reference line, then load and reps steppers side by side. */
+.training-identity { padding: 10px; gap: 10px; }
+.training-identity .exercise-illustration { width: 56px; height: 56px; flex: 0 0 56px; }
+.set-columns { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 8px; padding: 0 0 2px; color: var(--muted); font-size: .8125rem; font-weight: 600; text-align: center; }
+.set-columns .field { margin: 0; }
+.set-entry { container-type: inline-size; }
+.set-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.set-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-height: 40px; }
+.set-number { min-width: 1.75rem; color: var(--ink); font-weight: 700; font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.set-reference { display: inline-flex; min-width: 0; }
+.set-previous { min-height: 40px; padding: 4px 8px; color: var(--muted); font-size: .8125rem; font-weight: 500; white-space: nowrap; }
+.set-target { min-height: 40px; padding: 4px 10px; border-radius: 999px; font-size: .8125rem; white-space: nowrap; }
+.set-remove { margin-left: auto; min-width: 40px; min-height: 40px; padding: 0; color: var(--muted); }
+.set-controls { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 8px; }
+.stepper { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 3px; align-items: stretch; min-width: 0; }
+.stepper input { min-width: 0; padding: 8px 2px; text-align: center; font-size: 1.125rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stepper input::placeholder { color: var(--muted); font-weight: 400; opacity: .7; }
+.stepper-btn { min-height: 48px; min-width: 0; padding: 0; display: grid; place-items: center; font-size: 1.15rem; line-height: 1; }
+.set-bodyweight { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: var(--text-small); }
+.set-bodyweight input { display: none; }
+
+@media (max-width: 360px) {
+  .stepper { grid-template-columns: 38px minmax(0, 1fr) 38px; }
+  .set-previous { padding: 4px; }
+}
+/* Narrow for the text size (large text or small phones): stack load above
+   reps; each stepper then shows its own caption, the shared header hides. */
+@container (max-width: 16rem) {
+  .set-columns { display: none; }
+  .set-controls { grid-template-columns: minmax(0, 1fr); }
+  .stepper[data-caption]::before { content: attr(data-caption); grid-column: 1 / -1; color: var(--muted); font-size: .8125rem; font-weight: 600; }
+  .set-previous, .set-target { white-space: normal; }
+}
+
+/* Countdown beside the set count in the sticky save bar. */
+.training-save-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.training-save-status .set-progress { margin: 0; }
+.rest-badge[hidden] { display: none; }
+.rest-badge { padding: 2px 10px; border-radius: 999px; background: var(--accent); color: var(--surface); font-size: var(--text-small); font-weight: 700; font-variant-numeric: tabular-nums; }
+.rest-badge.done { background: var(--warning-bg); color: var(--warning); }
+
+/* Progress list: best set and period change under each exercise name. */
+.performance-name { display: grid; gap: 2px; min-width: 0; }
+.performance-trend { color: var(--accent); font-size: var(--text-small); font-weight: 600; font-variant-numeric: tabular-nums; }
+.stream-progress { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: var(--accent-soft); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+
+/* What it trains and how to do it: one visible line, cues one tap away. */
+.exercise-muscles[hidden], .exercise-guide[hidden] { display: none; }
+.exercise-muscles { margin: 4px 0 0; font-size: .8125rem; line-height: 1.5; color: var(--ink); }
+.exercise-feel { color: var(--muted); }
+.exercise-muscles span + span::before { content: " · "; }
+.exercise-guide { margin: 0 0 8px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
+.exercise-guide > summary { padding: 10px 0; font-size: var(--text-small); line-height: 1.5; }
+.exercise-guide-body { padding-bottom: 10px; font-size: var(--text-small); }
+.guide-heading { margin: 4px 0; font-weight: 700; }
+.exercise-guide ul { margin: 0 0 6px; padding-left: 0; list-style: none; }
+.exercise-guide li { margin: 4px 0; padding-left: 1.5em; text-indent: -1.5em; line-height: 1.5; }
+.guide-cues li::before { content: "✓ "; color: var(--accent); font-weight: 700; }
+.guide-mistakes li::before { content: "✗ "; color: var(--danger); font-weight: 700; }
+.guide-note { margin: 4px 0 0; color: var(--warning); }
+.equipment-muscles { display: block; color: var(--muted); font-size: .75rem; }
+.guide-muscles { margin: 0 0 6px; color: var(--muted); }

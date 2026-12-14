@@ -19,6 +19,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             source=old_sw if path=='/sw.js' else (ROOT/'src/ui/settings.js').read_text(encoding='utf-8')+'\n// old-settings-fixture'
             body=source.encode();self.send_response(200);self.send_header('Content-Type','application/javascript');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
         else:super().do_GET()
+# The page loads dozens of modules at once; the default backlog of 5 refuses some.
+http.server.ThreadingHTTPServer.request_queue_size = 128
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory=str(ROOT)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 try:

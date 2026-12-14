@@ -1,6 +1,7 @@
 import { EXERCISES } from "./catalog.js";
 import { compareRecordOrder } from "./records.js";
 import { trainingStreamId } from "./training-streams.js";
+import { numbersTrusted } from "./progression.js";
 
 const exerciseOrder = new Map(
   EXERCISES.map((exercise, index) => [exercise.id, index]),
@@ -14,10 +15,9 @@ export function equipmentShortcuts(records, today = null) {
   for (const record of records) {
     if (
       record.kind !== "training" ||
-      record.data.analysisExcludedReason ||
-      ["machine", "unit", "load", "sets"].some(
-        (field) => record.data.review?.[field],
-      ) ||
+      // Unchecked numbers cannot be prefilled; an unchecked machine name can,
+      // and the copy keeps its review mark.
+      !numbersTrusted(record.data) ||
       !record.data.machine
     )
       continue;

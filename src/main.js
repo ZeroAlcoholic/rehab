@@ -4,6 +4,12 @@ import {
   saveTrainingDraft,
   clearTrainingDraft,
 } from "./storage/draft.js";
+import {
+  readRepRange,
+  saveRepRange,
+  readRestSeconds,
+  saveRestSeconds,
+} from "./storage/training-prefs.js";
 import { createService } from "./app/service.js";
 import { createAuth } from "./google/auth.js";
 import { readDefaultClientId } from "./google/config.js";
@@ -21,6 +27,9 @@ import { renderEquipmentShortcuts } from "./ui/equipment-shortcuts.js";
 import { collectSuggestions } from "./ui/training-controls.js";
 import { el, button, localDate } from "./ui/dom.js";
 import { startFromEquipment } from "./domain/training-template.js";
+import { streamHistory } from "./domain/progression.js";
+import { newBestMessage } from "./ui/stream-progress.js";
+import { trainingStreamId } from "./domain/training-streams.js";
 import { openSymptom, openRehabPlan } from "./ui/rehab-form.js";
 
 const initialRange = new URL(location.href).searchParams.get("range");
@@ -75,7 +84,7 @@ try {
     showEquipment();
     renderTrainingDay(document.querySelector("#training-day"), state.records, {
       onEdit: edit,
-      onAppendSet: (record) => edit(record, { appendSet: true }),
+      onAppendSet: continueToday,
       conflicts: state.conflicts,
     });
     const days = Number(document.querySelector("#range").value),
@@ -140,15 +149,36 @@ try {
       await sync();
   }
   async function save(kind, data, options) {
-    await service.save(kind, data, options);
+    const { previousData, ...saveOptions } = options ?? {};
+    const best =
+      kind === "training"
+        ? newBestMessage(state?.records ?? [], data, {
+            recordId: saveOptions.recordId,
+            previousData,
+          })
+        : "";
+    await service.save(kind, data, saveOptions);
     if (kind === "training")
       document.querySelector("#training-day").dataset.date = data.date;
-    await changed("已存手機。");
+    await changed(`已存手機。${best}`);
     void autoSync();
   }
+  function progressionFor(data, until) {
+    const id = trainingStreamId(data);
+    return {
+      history: streamHistory(state?.records ?? [], data, { until }),
+      rangeId: readRepRange(id),
+      onRangeChange: (rangeId) => saveRepRange(id, rangeId),
+    };
+  }
+  const restOptions = () => ({
+    restSeconds: readRestSeconds(),
+    onRestChange: saveRestSeconds,
+  });
   function trainingOptions(extra = {}) {
     return {
       suggestions: collectSuggestions(state?.records ?? []),
+      ...restOptions(),
       onDraftChange: (draft) => {
         saveTrainingDraft(draft);
         showDraftBanner();
@@ -191,6 +221,13 @@ try {
                 quick: draft.quick,
                 repeating: draft.repeating,
                 isDraft: true,
+                progression: draft.reference
+                  ? progressionFor(draft.reference, {
+                      data: draft.reference,
+                      createdAt: "\uffff",
+                      recordId: "\uffff",
+                    })
+                  : null,
                 onSave: (data) => save("training", data),
               }),
             ),
@@ -220,12 +257,32 @@ try {
       data: record.data,
       editing: true,
       suggestions: collectSuggestions(state?.records ?? []),
+      ...(record.kind === "training" ? restOptions() : {}),
       ...extra,
       onSave: (data) =>
         save(record.kind, data, {
           recordId: record.recordId,
           parents: [record.eventId],
+          previousData: record.data,
         }),
+    });
+  }
+  // Another set for a record made today: show the previous session's values
+  // and today's target beside the rows, and keep it one record.
+  function continueToday(record) {
+    const earlier = streamHistory(state.records, record.data, {
+      exclude: record.recordId,
+    }).filter((data) => data.date < record.data.date);
+    const previous = earlier.at(-1) ?? null;
+    edit(record, {
+      appendSet: true,
+      ...restOptions(),
+      ...(previous
+        ? {
+            reference: previous,
+            progression: { ...progressionFor(previous), history: earlier },
+          }
+        : {}),
     });
   }
   function repeat(record) {
@@ -235,6 +292,7 @@ try {
         reference: record.data,
         repeating: true,
         quick: true,
+        progression: progressionFor(record.data, record),
         onSave: (data) => save("training", data),
       }),
     );
@@ -243,7 +301,12 @@ try {
     renderEquipmentShortcuts(
       document.querySelector("#equipment-shortcuts"),
       state.records,
-      { onSelect: repeat, regionId },
+      {
+        onSelect: repeat,
+        onContinue: continueToday,
+        rangeFor: readRepRange,
+        regionId,
+      },
     );
   }
   function findEquipment(regionId) {

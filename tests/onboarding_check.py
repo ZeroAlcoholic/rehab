@@ -8,6 +8,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
   if self.path.startswith('/rehab/') : self.path=self.path[len('/rehab'):]
   super().do_GET()
  def log_message(self,*args):pass
+# The page loads dozens of modules at once; the default backlog of 5 refuses some.
+http.server.ThreadingHTTPServer.request_queue_size = 128
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory=str(ROOT)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 try:

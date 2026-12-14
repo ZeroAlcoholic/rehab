@@ -5,6 +5,8 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 class Handler(http.server.SimpleHTTPRequestHandler):
  def log_message(self,*args):pass
+# The page loads dozens of modules at once; the default backlog of 5 refuses some.
+http.server.ThreadingHTTPServer.request_queue_size = 128
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory=str(ROOT)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 try:
@@ -28,10 +30,13 @@ try:
   shortcuts=page.locator('.equipment-shortcut')
   assert shortcuts.count()==1, 'A saved machine should become a home equipment shortcut'
   shortcuts.first.click()
+  # Recorded today: the card continues that record with one blank set.
   assert page.get_by_label('機台／場地識別').input_value()=='胸推 A'
   assert page.get_by_label('第 1 組重量').input_value()=='30'
-  assert page.get_by_label('第 1 組次數').input_value()==''
+  assert page.get_by_label('第 1 組次數').input_value()=='10'
+  assert page.get_by_label('第 2 組次數').input_value()==''
   page.get_by_role('button',name='關閉',exact=True).click()
+  page.locator('dialog[open]').wait_for(state='detached')
   # A newer workout on another machine must not leak into the chosen result's repeat action.
   page.evaluate("""async()=>{const {openRepository}=await import('./src/storage/repository.js');const {createService}=await import('./src/app/service.js');const s=createService(await openRepository());await s.save('training',{date:'2026-09-16',exerciseId:'chest_press',machine:'胸推 B',unit:'lb',sets:[{load:65,reps:8}],pain:'mild',technique:'compensation',note:'只屬於 B'});await s.save('rehab',{type:'plan',date:'2026-09-16',regions:['abs'],items:[{id:'brace',exerciseId:'abdominal_bracing',name:'呼吸練習',status:'review',dose:'',cue:'',next:''}]});}""")
   page.reload();page.locator('#range').select_option('0')

@@ -19,6 +19,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+# The page loads dozens of modules at once; the default backlog of 5 refuses some.
+
+http.server.ThreadingHTTPServer.request_queue_size = 128
+
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Handler, directory=str(ROOT)))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 url = f'http://127.0.0.1:{server.server_port}/rehab/'
@@ -51,13 +55,15 @@ try:
         page.locator('dialog[open]').wait_for(state='hidden')
         results.append('training create/reload/edit persists in real IndexedDB')
 
+        # Today's equipment continues the same record with a blank new set.
         page.locator('.equipment-shortcut').filter(has_text='健身房 A 胸推').click()
-        assert page.get_by_label('第 1 組次數').input_value()==''
-        page.get_by_label('第 1 組次數').fill('11')
+        assert page.get_by_label('第 1 組次數').input_value()=='11'
+        assert page.get_by_label('第 2 組次數').input_value()==''
+        page.get_by_label('第 2 組次數').fill('10')
         page.get_by_role('button',name='儲存紀錄',exact=True).click()
         page.locator('dialog[open]').wait_for(state='hidden')
-        assert page.locator('#history').get_by_role('button',name='修改',exact=True).count()==2
-        results.append('equipment shortcut creates another record with actual reps required')
+        assert page.locator('#history').get_by_role('button',name='修改',exact=True).count()==1
+        results.append('today equipment shortcut appends a set to the same record with actual reps required')
 
         page.get_by_role('button',name='記錄 InBody',exact=True).click()
         page.get_by_label('體重（kg）',exact=True).fill('70.5')
@@ -95,15 +101,15 @@ try:
         page.locator('dialog[open]').wait_for(state='hidden')
         page.reload()
         page.locator('.history-archive > summary').click()
-        assert page.locator('#history').get_by_role('button',name='修改',exact=True).count()==4
+        assert page.locator('#history').get_by_role('button',name='修改',exact=True).count()==3
         results.append('project-subpath service worker offline reload + save')
 
         page.once('dialog',lambda d:d.accept())
         page.locator('#history').get_by_role('button',name='刪除',exact=True).first.click()
-        page.wait_for_function("document.querySelectorAll('#history [data-action=edit]').length === 3")
+        page.wait_for_function("document.querySelectorAll('#history [data-action=edit]').length === 2")
         page.reload()
         page.locator('.history-archive > summary').click()
-        assert page.locator('#history').get_by_role('button',name='修改',exact=True).count()==3
+        assert page.locator('#history').get_by_role('button',name='修改',exact=True).count()==2
         results.append('deletion tombstone survives reload')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         page.screenshot(path=str(OUT/'android-width.png'),full_page=True)
@@ -210,7 +216,7 @@ try:
         other.get_by_text('已載入試算表',exact=True).wait_for()
         other.get_by_role('button',name='關閉',exact=True).click()
         other.locator('.history-archive > summary').click()
-        assert other.locator('#history').get_by_role('button',name='修改',exact=True).count()==4
+        assert other.locator('#history').get_by_role('button',name='修改',exact=True).count()==3
         restored=other.evaluate("async()=>{const {openRepository}=await import('./src/storage/repository.js');const {createService}=await import('./src/app/service.js');return createService(await openRepository()).read();}")
         symptom=next(r['data'] for r in restored['records'] if r['kind']=='rehab')
         assert symptom['score']==3 and symptom['locations']==['right_ischium']

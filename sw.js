@@ -1,4 +1,4 @@
-const VERSION = "rehab-shell-v36-frictionless-entry";
+const VERSION = "rehab-shell-v37-progression-targets";
 const scope = new URL(self.registration.scope).pathname;
 const cacheName = VERSION + ":" + scope;
 const files = [
@@ -61,6 +61,14 @@ const files = [
   "./src/ui/body-regions.js",
   "./src/ui/body-geometry.js",
   "./src/ui/body-map.css",
+  "./src/ui/training-entry.css",
+  "./src/domain/progression.js",
+  "./src/storage/training-prefs.js",
+  "./src/ui/set-entry.js",
+  "./src/ui/target-card.js",
+  "./src/ui/stream-progress.js",
+  "./src/ui/exercise-guide-panel.js",
+  "./src/domain/exercise-guide.js",
   "./src/ui/settings.js",
   "./src/ui/equipment-shortcuts.js",
 ];

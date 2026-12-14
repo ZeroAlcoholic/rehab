@@ -1,6 +1,6 @@
 import { el, button } from "./dom.js";
 
-const PRESETS = [60, 90, 120];
+const PRESETS = [60, 90, 120, 180];
 
 function formatSeconds(total) {
   const safe = Math.max(0, Math.ceil(total));
@@ -9,12 +9,20 @@ function formatSeconds(total) {
   return `${minutes}:${seconds}`;
 }
 
-export function createRestTimer(dialog) {
+// `onPreset` remembers a manual choice; `start` also runs after a set is done.
+export function createRestTimer(dialog, { onPreset = null } = {}) {
   let timerId = null;
   let endTime = 0;
   let activePreset = null;
 
   const readout = el("span", { class: "rest-readout" }, "休息計時");
+  // A copy of the countdown for the sticky save bar, where it stays in view.
+  const badge = el("span", { class: "rest-badge", "aria-hidden": "true", hidden: true });
+  function mirror() {
+    badge.textContent = readout.textContent;
+    badge.hidden = timerId === null && !readout.classList.contains("done");
+    badge.classList.toggle("done", readout.classList.contains("done"));
+  }
   const announcement = el("span", { class: "sr-only", role: "status", "aria-live": "polite" });
   const stopBtn = button("停止", () => stop("已停止休息計時"), {
     class: "quiet rest-stop",
@@ -25,7 +33,10 @@ export function createRestTimer(dialog) {
   const presetButtons = PRESETS.map((seconds) =>
     button(
       `${seconds}秒`,
-      () => start(seconds),
+      () => {
+        start(seconds);
+        onPreset?.(seconds);
+      },
       {
         class: "secondary rest-preset",
         "data-seconds": seconds,
@@ -43,6 +54,7 @@ export function createRestTimer(dialog) {
       );
     }
     stopBtn.hidden = timerId === null;
+    mirror();
   }
 
   function clear() {
@@ -78,6 +90,7 @@ export function createRestTimer(dialog) {
       return;
     }
     readout.textContent = `休息 ${formatSeconds(remaining)}`;
+    mirror();
   }
 
   function start(seconds) {
@@ -101,5 +114,5 @@ export function createRestTimer(dialog) {
     announcement,
   );
 
-  return { element, stop };
+  return { element, badge, stop, start };
 }

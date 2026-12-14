@@ -6,6 +6,8 @@ ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'artifacts'
 class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*args):pass
+# The page loads dozens of modules at once; the default backlog of 5 refuses some.
+http.server.ThreadingHTTPServer.request_queue_size = 128
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory=str(ROOT)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 url=f'http://127.0.0.1:{server.server_port}/'

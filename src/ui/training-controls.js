@@ -1,9 +1,7 @@
 import { el, button } from "./dom.js";
 import { machineDisplayName, displayRecordText } from "./record-text.js";
 
-export function weightStep(unit) {
-  return unit === "lb" ? 5 : 2.5;
-}
+export { loadStep as weightStep } from "../domain/progression.js";
 
 export function adjustNumber(current, delta, { min = 0, fallback = 0 } = {}) {
   const base =

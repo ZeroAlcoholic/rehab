@@ -66,3 +66,11 @@ test("reusing a training record resets session observations and provenance, pres
   next.sets[0].reps=1;
   assert.equal(original.sets[0].reps,12);
 });
+
+test("reusing a record drops machine and posture marks but keeps unchecked numbers", async () => {
+  const { repeatTraining } = await import("../src/domain/training-template.js");
+  const both = repeatTraining({...training,review:{machine:"型號待核對",posture:"待核對",load:"待核對"}},"2026-02-01");
+  assert.deepEqual(both.review,{load:"待核對"});
+  const machineOnly = repeatTraining({...training,review:{machine:"型號待核對"}},"2026-02-01");
+  assert.equal(machineOnly.review,undefined);
+});

@@ -7,6 +7,10 @@ ROOT = Path(__file__).resolve().parents[1]
 class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args): pass
 
+# The page loads dozens of modules at once; the default backlog of 5 refuses some.
+
+http.server.ThreadingHTTPServer.request_queue_size = 128
+
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Handler, directory=str(ROOT)))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 try:
@@ -53,9 +57,11 @@ try:
 
         # 2. Training dialog: bulk load +2.5, fill previous, per-set stepper +1, quick feeling chip, rest timer, draft recovery
         page.locator('.equipment-shortcut').filter(has_text='胸推 01').click()
-        page.get_by_role('button', name='全部組數重量增加 2.5 kg', exact=True).click()
+        # Every set reached 12 last time, so blank sets already carry the next load.
         assert page.get_by_label('第 1 組重量', exact=True).input_value() == '42.5'
-        assert page.get_by_label('第 2 組重量', exact=True).input_value() == '42.5'
+        page.get_by_role('button', name='全部組數重量增加 2.5 kg', exact=True).click()
+        assert page.get_by_label('第 1 組重量', exact=True).input_value() == '45'
+        assert page.get_by_label('第 2 組重量', exact=True).input_value() == '45'
         page.get_by_role('button', name='空白次數同前次', exact=True).click()
         page.get_by_role('button', name='第 2 組加 1 次', exact=True).click()
         assert page.get_by_label('第 2 組次數', exact=True).input_value() == '13'
@@ -71,9 +77,10 @@ try:
         # Wait for debounced draft write, then reload and recover
         page.wait_for_timeout(300)
         page.reload()
+        page.locator('#record:enabled').wait_for()
         assert page.locator('#draft-banner').is_visible()
         page.locator('#draft-banner').get_by_role('button', name='繼續編輯', exact=True).click()
-        assert page.get_by_label('第 1 組重量', exact=True).input_value() == '42.5'
+        assert page.get_by_label('第 1 組重量', exact=True).input_value() == '45'
         assert page.get_by_label('第 2 組次數', exact=True).input_value() == '13'
         assert page.get_by_role('button', name='無痛且穩定', exact=True).get_attribute('aria-pressed') == 'true'
         page.get_by_role('button', name='儲存紀錄', exact=True).click()
@@ -83,7 +90,7 @@ try:
         # 3. Daily "+追加一組"
         day_card = page.locator('#training-day .day-record').filter(has_text='胸推 01')
         day_card.get_by_role('button', name='＋追加一組', exact=True).click()
-        assert page.get_by_label('第 3 組重量', exact=True).input_value() == '42.5'
+        assert page.get_by_label('第 3 組重量', exact=True).input_value() == '45'
         assert page.get_by_label('第 3 組次數', exact=True).input_value() == ''
         page.get_by_role('button', name='第 3 組加 1 次', exact=True).click()
         page.get_by_label('第 3 組次數', exact=True).fill('11')

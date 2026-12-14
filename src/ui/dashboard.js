@@ -2,6 +2,7 @@ import { renderBodyComposition } from "./body-composition.js";
 import { el, button } from "./dom.js";
 import { sessionPerformance } from "../domain/analytics.js";
 import { streamEvidence } from "./training-evidence.js";
+import { progressHeadline, progressDetail } from "./stream-progress.js";
 import { createBodyMap } from "./body-map.js";
 import { renderRehab, renderRehabAlert } from './rehab-panel.js';
 
@@ -114,7 +115,7 @@ export function renderDashboard(container, analysis, rehabActions={}) {
   const performance = section(
     "03 / PERFORMANCE",
     "訓練進程",
-    "展開動作，查看最近兩次的表現。",
+    "每個動作的最佳一組與期間變化；標籤比較最近兩次。",
   );
   if (!analysis.exercises.length)
     performance.append(
@@ -128,15 +129,17 @@ export function renderDashboard(container, analysis, rehabActions={}) {
       el(
         "summary",
         {},
-        el("strong", {}, group.name),
+        el("span", { class: "performance-name" }, el("strong", {}, group.name), progressHeadline(group.streams)),
         el(
           "span",
           {
             class: `badge ${group.comparison.flagged ? "review" : group.comparison.status}`,
           },
-          statusLabels[
-            group.comparison.flagged ? "review" : group.comparison.status
-          ] ?? group.comparison.status,
+          `${["improving", "stable", "declining"].includes(group.comparison.status) && !group.comparison.flagged ? "近兩次" : ""}${
+            statusLabels[
+              group.comparison.flagged ? "review" : group.comparison.status
+            ] ?? group.comparison.status
+          }`,
         ),
       ),
       el("p", {}, group.comparison.reason),
@@ -153,6 +156,8 @@ export function renderDashboard(container, analysis, rehabActions={}) {
       ),
       ...group.streams.map(stream=>{
         const evidence=streamEvidence(stream);
+        const detail=progressDetail(stream);
+        if(detail)evidence.firstElementChild.after(detail);
         if(rehabActions.onRepeat && stream.sessions.length)evidence.append(button('再記一次',()=>rehabActions.onRepeat(stream.sessions.at(-1)),{class:'secondary'}));
         return evidence;
       }),

@@ -4,10 +4,17 @@ import { EXERCISES } from "../domain/catalog.js";
 import { exerciseIllustration } from "./exercise-illustration.js";
 import { weightBasisLabel } from "./training-sets.js";
 import { createRestTimer } from "./rest-timer.js";
+import { setRow, setColumns } from "./set-entry.js";
+import { createTargetCard } from "./target-card.js";
+import {
+  createMuscleLine,
+  createGuidePanel,
+  exerciseSelect,
+} from "./exercise-guide-panel.js";
+import { suggestNext } from "../domain/progression.js";
 import {
   weightStep,
   adjustNumber,
-  createStepper,
   createQuickFeeling,
   createDatalist,
 } from "./training-controls.js";
@@ -19,7 +26,6 @@ import {
   modal,
   submit,
   localDate,
-  numberInput,
 } from "./dom.js";
 
 export function openTraining({
@@ -31,12 +37,15 @@ export function openTraining({
   appendSet = false,
   isDraft = false,
   suggestions = {},
+  progression = null,
+  restSeconds = 90,
+  onRestChange = null,
   onDraftChange = null,
   onDraftDiscard = null,
   onSave,
 }) {
   quick = quick || editing;
-  const view = modal(editing ? "修改訓練" : "記一筆訓練"),
+  const view = modal(appendSet ? "追加一組" : editing ? "修改訓練" : "記一筆訓練"),
     form = el("form");
   const quality = qualityEditor("training", data ?? {}, {
     postures: suggestions.postures ?? [],
@@ -51,10 +60,13 @@ export function openTraining({
     technique: "unknown",
     note: "",
   };
-  const exercise = select(
-    EXERCISES.map((e) => [e.id, e.name]),
-    initial.exerciseId,
-  );
+  const exercise = exerciseSelect(initial.exerciseId);
+  const muscleLine = createMuscleLine(initial.exerciseId);
+  // Open only for a first recording; on a known machine the summary cue is
+  // enough and the set rows must stay in the first screen.
+  const guide = createGuidePanel(initial.exerciseId, {
+    open: !reference && !editing,
+  });
   const date = el("input", {
     type: "date",
     required: true,
@@ -119,6 +131,47 @@ export function openTraining({
     el("div", { class: "form-grid" }, field("疼痛", pain), field("動作狀況", technique)),
     field("備註", note),
   );
+  let columns = el("div");
+  const targetCard = createTargetCard({
+    onRangeChange(id) {
+      capture();
+      const untouched = values() === baseline;
+      const before = sets.map((_, i) => targetFor(i)?.load ?? null);
+      rangeId = id;
+      followTargetLoads(before);
+      drawSets();
+      // A range change alone is not unsaved input.
+      if (untouched) baseline = values();
+      targetCard.element.querySelector(".range-select")?.focus();
+      try {
+        progression?.onRangeChange?.(id);
+      } catch (error) {
+        view.error.textContent = `次數範圍只套用這次：${error.message}`;
+      }
+    },
+  });
+  // Sets still to do take today's target load; finished sets and loads the
+  // user changed away from the earlier target keep theirs.
+  function followTargetLoads(before = null) {
+    if (!matchesReference()) return;
+    sets = sets.map((set, i) => {
+      const target = targetFor(i);
+      const followsTarget = !before || set.load === null || set.load === before[i];
+      return set.reps === null && followsTarget && target && target.load !== null
+        ? { ...set, load: target.load }
+        : set;
+    });
+  }
+  const restTimer = createRestTimer(view.dialog, {
+    onPreset(seconds) {
+      restSeconds = seconds;
+      try {
+        onRestChange?.(seconds);
+      } catch (error) {
+        view.error.textContent = `休息秒數只套用這次：${error.message}`;
+      }
+    },
+  });
   const rows = el("div", { class: "set-list" }),
     hint = el("p", { class: "muted" });
   const progress = el("p", { class: "set-progress", role: "status" });
@@ -129,7 +182,7 @@ export function openTraining({
       capture();
       sets = sets.map((set, i) => ({
         ...set,
-        reps: set.reps ?? references[i]?.reps ?? null,
+        reps: set.reps ?? previousFor(i)?.reps ?? null,
       }));
       drawSets();
       scheduleDraft();
@@ -141,7 +194,7 @@ export function openTraining({
     () => {
       capture();
       sets.push({ ...sets.at(-1) });
-      references.push(null);
+      slots.push(null);
       drawSets();
       scheduleDraft();
       rows.lastElementChild.scrollIntoView({ block: "nearest" });
@@ -153,8 +206,15 @@ export function openTraining({
   if (appendSet) {
     sets.push({ load: sets.at(-1)?.load ?? null, reps: null });
   }
-  // Keep the reference attached to its original row when a set is removed.
-  let references = sets.map((_, i) => reference?.sets[i] ?? null);
+  // Each row keeps its original set index so the previous value and today's
+  // target stay attached to it when another row is removed.
+  let slots = sets.map((_, i) => (reference?.sets[i] ? i : null));
+  let rangeId = progression?.rangeId ?? null;
+  const suggestion = () =>
+    progression ? suggestNext(progression.history, { rangeId }) : { kind: "none", targets: null };
+  const previousFor = (i) => (slots[i] === null ? null : reference.sets[slots[i]]);
+  const targetFor = (i) =>
+    slots[i] === null || !matchesReference() ? null : (suggestion().targets?.[slots[i]] ?? null);
   const matchesReference = () =>
     reference &&
     exercise.value === reference.exerciseId &&
@@ -187,7 +247,7 @@ export function openTraining({
       ...set,
       load: adjustNumber(set.load, step, {
         min: 0,
-        fallback: references[i]?.load ?? 0,
+        fallback: previousFor(i)?.load ?? 0,
       }),
     }));
     drawSets();
@@ -220,7 +280,7 @@ export function openTraining({
     fillPrevious.disabled =
       !matchesReference() ||
       ![...rows.children].some(
-        (row, i) => row.querySelector("[data-reps]").value === "" && references[i],
+        (row, i) => row.querySelector("[data-reps]").value === "" && previousFor(i),
       );
     progress.textContent = `已填 ${complete} / ${rows.children.length} 組`;
     updateBulkLoadBar();
@@ -303,13 +363,19 @@ export function openTraining({
     }));
   }
 
+  function loadCaption(metric) {
+    if (metric === "bodyweight") return "自重";
+    const kind =
+      metric === "assistance"
+        ? "輔助"
+        : quality.context().loadBasis === "added_plates"
+          ? "掛片"
+          : "重量";
+    return `${kind}（${unit.value}）`;
+  }
+
   function drawSets() {
     const metric = currentMetric();
-    const loadStep = weightStep(unit.value);
-    const loadLabel =
-      metric === "bodyweight"
-        ? "自重"
-        : `${metric === "assistance" ? "輔助" : quality.context().loadBasis === "added_plates" ? "掛片" : "重量"}（${unit.value}）`;
     hint.textContent =
       metric === "assistance"
         ? "請填輔助重量；同條件下，較少輔助才可能代表進步。"
@@ -318,89 +384,39 @@ export function openTraining({
             ? "每次自然呼吸算 1 次；不憋氣。"
             : "自體重量動作記錄次數；不以體重計算訓練量。"
           : "每組可填不同重量。";
+    columns.replaceWith((columns = setColumns(loadCaption(metric), metric)));
+    targetCard.update(matchesReference() ? suggestion() : { kind: "none" });
     rows.replaceChildren(
-      ...sets.map((s, i) => {
-        const previous = matchesReference() ? references[i] : null;
-        const load = numberInput(s.load, {
-          "data-load": "",
-          "aria-label": `第 ${i + 1} 組重量`,
-          enterkeyhint: "next",
-          required: metric !== "bodyweight",
-          disabled: metric === "bodyweight",
-        });
-        const reps = numberInput(s.reps, {
-          "data-reps": "",
-          "aria-label": `第 ${i + 1} 組次數`,
-          required: true,
-          min: 1,
-          step: 1,
-          inputmode: "numeric",
-          enterkeyhint: "next",
-        });
-        const loadField = field(loadLabel, load);
-        const repsField = field("次數", reps);
-        const loadControl =
-          metric === "bodyweight"
-            ? loadField
-            : createStepper(loadField, load, {
-                step: loadStep,
-                min: 0,
-                fallback: previous?.load ?? 0,
-                minusLabel: `第 ${i + 1} 組減 ${loadStep} ${unit.value}`,
-                plusLabel: `第 ${i + 1} 組加 ${loadStep} ${unit.value}`,
-              });
-        const repsControl = createStepper(repsField, reps, {
-          step: 1,
-          min: 1,
-          fallback: previous?.reps ?? 0,
-          minusLabel: `第 ${i + 1} 組減 1 次`,
-          plusLabel: `第 ${i + 1} 組加 1 次`,
-        });
-        return el(
-          "div",
-          { class: "set-row" },
-          el("span", { class: "set-number" }, String(i + 1).padStart(2, "0")),
-          loadControl,
-          repsControl,
-          button(
-            "移除",
-            () => {
-              capture();
-              sets.splice(i, 1);
-              references.splice(i, 1);
-              drawSets();
-              scheduleDraft();
-            },
-            {
-              class: "quiet",
-              disabled: sets.length === 1,
-              "aria-label": `移除第 ${i + 1} 組`,
-            },
-          ),
-          previous
-            ? el(
-                "div",
-                { class: "set-reference" },
-                button(
-                  `前次 ${previous.load === null ? "自體重量" : `${metric === "assistance" ? "輔助 " : ""}${previous.load} ${reference.unit}`} × ${previous.reps} · 套用次數`,
-                  () => {
-                    reps.value = previous.reps;
-                    reps.dispatchEvent(new Event("input", { bubbles: true }));
-                  },
-                  {
-                    class: "secondary",
-                    "aria-label": `第 ${i + 1} 組同前次 ${previous.reps} 次`,
-                  },
-                ),
-              )
-            : null,
-        );
-      }),
+      ...sets.map((set, i) =>
+        setRow({
+          index: i,
+          set,
+          metric,
+          loadLabel: loadCaption(metric),
+          unit: unit.value,
+          loadStep: weightStep(unit.value),
+          previous: matchesReference() ? previousFor(i) : null,
+          previousUnit: reference?.unit,
+          // A finished set needs no target; it would only contradict it.
+          target: set.reps === null ? targetFor(i) : null,
+          canRemove: sets.length > 1,
+          onRemove: () => {
+            capture();
+            sets.splice(i, 1);
+            slots.splice(i, 1);
+            drawSets();
+            scheduleDraft();
+          },
+          onTarget: () => restTimer.start(restSeconds),
+        }),
+      ),
     );
     updateProgress();
   }
 
   exercise.addEventListener("change", () => {
+    muscleLine.update(exercise.value);
+    guide.update(exercise.value);
     capture();
     drawSets();
     scheduleDraft();
@@ -416,6 +432,8 @@ export function openTraining({
     drawSets();
     scheduleDraft();
   });
+  // A new session starts at today's target load; drafts and edits keep theirs.
+  if (!isDraft && !editing) followTargetLoads();
   drawSets();
 
   const setup = el(
@@ -453,8 +471,11 @@ export function openTraining({
         )
       : null,
   ];
-  const restTimer = createRestTimer(view.dialog);
   const quickFeeling = createQuickFeeling({ pain, technique, observations });
+  // Marking compensation shows what "doing it wrong" looks like for this move.
+  technique.addEventListener("input", () => {
+    if (["compensation", "failed"].includes(technique.value)) guide.element.open = true;
+  });
 
   form.append(
     ...(quick
@@ -473,17 +494,20 @@ export function openTraining({
               ),
               el("p", { class: "training-machine" }, machineDisplayName(initial.machine)),
               el("p", { class: "training-context muted" }, identityContext()),
+              muscleLine.element,
             ),
           ),
         ]
       : []),
-    ...(!quick ? [setup] : []),
+    ...(!quick ? [setup, muscleLine.element] : []),
     ...(repeating && !quick
       ? [el("p", { class: "muted" }, "填本次次數，或逐組點「同前次」。")]
       : []),
     ...(!quick ? [hint] : []),
+    targetCard.element,
+    guide.element,
+    el("div", { class: "set-entry" }, columns, rows),
     el("div", { class: "training-quick-tools" }, reference ? fillPrevious : null, bulkLoadBar),
-    rows,
     el(
       "div",
       { class: "set-actions" },
@@ -493,7 +517,7 @@ export function openTraining({
         () => {
           capture();
           sets.push({ load: sets.at(-1)?.load ?? null, reps: null });
-          references.push(null);
+          slots.push(null);
           drawSets();
           scheduleDraft();
         },
@@ -513,7 +537,7 @@ export function openTraining({
     el(
       "div",
       { class: "training-save" },
-      progress,
+      el("div", { class: "training-save-status" }, progress, restTimer.badge),
       el("button", { type: "submit", class: "primary wide" }, "儲存紀錄"),
     ),
   );
@@ -532,8 +556,9 @@ export function openTraining({
 
   if (appendSet) {
     const lastReps = rows.lastElementChild?.querySelector("[data-reps]");
-    lastReps?.focus();
-    rows.lastElementChild?.scrollIntoView({ block: "nearest" });
+    lastReps?.focus({ preventScroll: true });
+    // "nearest" would leave the new row under the sticky save bar.
+    rows.lastElementChild?.scrollIntoView({ block: "center" });
   }
 
   function updateIdentity() {
@@ -562,12 +587,14 @@ export function openTraining({
   // Only actual form changes need a discard confirmation; saving closes normally.
   const values = () =>
     JSON.stringify(
-      [...form.querySelectorAll("input,select,textarea")].map((n) => [
+      // The rep range is a saved preference, not unsaved record input.
+      [...form.querySelectorAll("input,select:not(.range-select),textarea")].map((n) => [
         n.value,
         n.checked,
       ]),
     );
-  const baseline = isDraft || appendSet ? "" : values();
+  // A recovered draft is unsaved input; an untouched appended row is not.
+  let baseline = isDraft ? "" : values();
   function guardClose(event) {
     if (values() !== baseline && !confirm("尚未儲存這次輸入，確定捨棄？")) {
       event.preventDefault();

@@ -27,11 +27,15 @@ test("equipment shortcuts keep one latest record per exact stream and put recent
     record("reviewed", "2026-09-18", "leg_extension", "器材待核對", {
       review: { machine: "型號待核對" },
     }),
+    record("load-reviewed", "2026-09-18", "leg_curl", "重量待核對", {
+      review: { load: "重量待核對" },
+    }),
     { kind: "inbody", recordId: "body", data: { date: "2026-09-18" } },
   ]);
+  // An unchecked machine name stays reachable; unchecked numbers do not.
   assert.deepEqual(
     result.map(({ record }) => record.recordId),
-    ["new-a", "row"],
+    ["reviewed", "new-a", "row"],
   );
 });
 
